@@ -7,6 +7,8 @@ COPY ./frontend/ ./frontend/
 COPY ./security/ ./security/
 COPY ./scripts/security.py ./scripts/security.py
 COPY ./scripts/inspect_container.py ./scripts/inspect_container.py
+COPY ./scripts/check_container.py ./scripts/check_container.py
+COPY ./scripts/check_headers.py ./scripts/check_headers.py
 COPY ./security-headers.conf ./security-headers.conf
 COPY ./tests/ ./tests/
 RUN python3 -m unittest discover -s tests -v \
