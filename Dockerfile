@@ -22,7 +22,8 @@ for path in [root, *root.rglob("*")]:
     path.chmod(0o555 if path.is_dir() else 0o444)
 PY
 
-FROM cgr.dev/chainguard/nginx:latest@sha256:c9b4886a227029de68781204ace0c221c36efbddddd82cc40baa5f510cb30a46
+# 1.31.10
+FROM cgr.dev/chainguard/nginx:latest@sha256:faf8c04a996ab78cbdb2a94afbf5ab8c7c3eeaba04a250bf6cd32ddcc4576af5
 
 # A dedicated document root excludes the base image's default page symlinks.
 COPY --from=security-check --chown=0:0 /site/frontend/ /srv/www/
