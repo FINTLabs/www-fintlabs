@@ -4,11 +4,27 @@
 import argparse
 import json
 import subprocess
+import sys
 import time
 from urllib.error import URLError
 from urllib.request import Request, urlopen
 
 from check_headers import check as check_headers
+
+
+def wait_until_ready(base_url, container, run):
+    deadline = time.monotonic() + 30
+    while True:
+        try:
+            with urlopen(base_url, timeout=2) as response:
+                assert response.status == 200
+            return
+        except (URLError, TimeoutError, ConnectionResetError) as error:
+            state = json.loads(run("inspect", container))[0]["State"]
+            assert state["Running"], f"Nginx exited: {state}"
+            if time.monotonic() >= deadline:
+                raise RuntimeError("Nginx did not become ready within 30 seconds") from error
+            time.sleep(0.25)
 
 
 def check(image, inspector_image, engine):
@@ -29,17 +45,7 @@ def check(image, inspector_image, engine):
         assert "8080/tcp" in inspected["Config"]["ExposedPorts"], "Missing exposed port"
         address = run("port", container, "8080/tcp").splitlines()[0]
         base_url = "http://" + address
-        deadline = time.monotonic() + 30
-        while True:
-            try:
-                with urlopen(base_url, timeout=2) as response:
-                    assert response.status == 200
-                break
-            except (URLError, TimeoutError):
-                assert json.loads(run("inspect", container))[0]["State"]["Running"], "Nginx exited"
-                if time.monotonic() >= deadline:
-                    raise RuntimeError("Nginx did not become ready within 30 seconds")
-                time.sleep(0.25)
+        wait_until_ready(base_url, container, run)
 
         check_headers(base_url)
         with urlopen(base_url + "/index.html", timeout=5) as response:
@@ -64,6 +70,14 @@ def check(image, inspector_image, engine):
             assert failure not in logs, (failure, logs)
         assert "exiting" in logs, "Missing graceful shutdown diagnostics"
         print("Verified startup and graceful shutdown under read-only, capability-free restrictions")
+    except Exception:
+        if container:
+            try:
+                state = json.loads(run("inspect", container))[0]["State"]
+                print("Container state on failure: " + json.dumps(state), file=sys.stderr)
+            except (subprocess.SubprocessError, OSError, ValueError, KeyError, IndexError) as error:
+                print(f"Could not inspect failed container: {error}", file=sys.stderr)
+        raise
     finally:
         if container:
             subprocess.run([engine, "logs", container], check=False, timeout=10)
